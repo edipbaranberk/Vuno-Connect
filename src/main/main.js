@@ -1,11 +1,13 @@
 // Vuno Connect - Ana süreç (main process) — orkestratör
 // Detaylı modüller: windows.js, tray.js, security.js, ai.js, ipc.js, logger.js, userAgent.js, store.js
+delete process.env.ELECTRON_RUN_AS_NODE;
 const { app, shell, ipcMain, powerMonitor, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const Store = require('./store');
 const { logToFile, attachConsoleHooks } = require('./logger');
+const { cleanupStaleNotificationIcons } = require('./notificationIcons');
 const {
   buildChromeUserAgent,
   chromelessUserAgent,
@@ -19,6 +21,7 @@ const createSecurityModule = require('./security');
 const createAiModule = require('./ai');
 const createIpcModule = require('./ipc');
 const createUpdaterModule = require('./updater');
+const createInstagramDownloaderModule = require('./instagramDownloader');
 
 // Electron Chromium sürümüyle eşleşen UA (sabit sürüm spoof'u Google tarafından reddediliyordu)
 const CHROME_UA = buildChromeUserAgent();
@@ -66,14 +69,18 @@ function ensureWindowsShortcut() {
       iconIndex: 0
     });
 
-    // Windows Bildirim Merkezi için AppUserModelId Registry Kaydı
+    // Windows Bildirim Merkezi için AppUserModelId Registry Kaydı (zaten varsa tekrar çalıştırma)
     const { exec } = require('child_process');
     const regKey = 'HKCU\\Software\\Classes\\AppUserModelId\\com.vuno.connect';
-    exec(`reg add "${regKey}" /v DisplayName /t REG_SZ /d "Vuno Connect" /f`);
-    if (fs.existsSync(pngPath)) {
-      exec(`reg add "${regKey}" /v IconUri /t REG_SZ /d "${pngPath}" /f`);
-    }
-    exec(`reg add "${regKey}" /v IconBackgroundColor /t REG_SZ /d "Transparent" /f`);
+    exec(`reg query "${regKey}" /v DisplayName`, (err) => {
+      if (err) {
+        exec(`reg add "${regKey}" /v DisplayName /t REG_SZ /d "Vuno Connect" /f`);
+        if (fs.existsSync(pngPath)) {
+          exec(`reg add "${regKey}" /v IconUri /t REG_SZ /d "${pngPath}" /f`);
+        }
+        exec(`reg add "${regKey}" /v IconBackgroundColor /t REG_SZ /d "Transparent" /f`);
+      }
+    });
   } catch (err) {
     console.error('[vuno] Windows kısayolu veya bildirim kaydı oluşturulamadı:', err);
   }
@@ -84,10 +91,12 @@ if (!app.requestSingleInstanceLock()) {
   app.exit(0);
 } else {
   app.on('second-instance', () => {
-    if (mainWindow) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       if (!mainWindow.isVisible()) mainWindow.show();
       mainWindow.focus();
+    } else {
+      windows.createMainWindow();
     }
   });
 }
@@ -114,6 +123,11 @@ function isDndActive() {
     return from <= to ? cur >= from && cur < to : cur >= from || cur < to;
   }
   return false;
+}
+
+function applyNativeTheme() {
+  const t = settings().theme || 'dark';
+  nativeTheme.themeSource = (t === 'light' || t === 'dark' || t === 'system') ? t : 'system';
 }
 
 function themeColors() {
@@ -165,7 +179,7 @@ const ctx = {
   set isQuitting(v) { isQuitting = v; },
   get totalUnread() { return totalUnread; },
   set totalUnread(v) { totalUnread = v; },
-  settings, timeToMinutes, isDndActive, themeColors, hashPin, applyLoginItem
+  settings, timeToMinutes, isDndActive, themeColors, applyNativeTheme, hashPin, applyLoginItem
 };
 
 const windows = createWindowsModule(ctx);
@@ -174,12 +188,14 @@ const security = createSecurityModule(ctx);
 const ai = createAiModule(ctx);
 const ipcModule = createIpcModule(ctx);
 const updater = createUpdaterModule(ctx);
+const instagramDownloader = createInstagramDownloaderModule(ctx);
 
 // Çapraz modül referansları
 ctx.sendToMain = windows.sendToMain;
 ctx.showMainWindow = windows.showMainWindow;
 ctx.pushPopup = windows.pushPopup;
 ctx.resizePopup = windows.resizePopup;
+ctx.translateText = ai.translateText;
 ctx.updateTray = trayModule.updateTray;
 ctx.getAiKey = ai.getAiKey;
 
@@ -188,6 +204,7 @@ ctx.getAiKey = ai.getAiKey;
 app.whenReady().then(() => {
   store = new Store();
   ensureWindowsShortcut();
+  cleanupStaleNotificationIcons();
   logToFile('[BOOT] Vuno Connect başladı, chrome ' + process.versions.chrome);
 
   // Eski kayıtlarda düz metin duran Gemini anahtarını safeStorage'a taşı
@@ -201,10 +218,12 @@ app.whenReady().then(() => {
     }
   } catch (_) {}
 
+  applyNativeTheme();
   security.setupWebContentsHandling();
   ipcModule.setupIpc();
   ai.setupAiIpc();
   updater.setupIpc();
+  instagramDownloader.setupInstagramDownloaderIpc();
   windows.createMainWindow();
   trayModule.createTray();
 

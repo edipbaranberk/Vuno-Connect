@@ -1,5 +1,5 @@
 // Desteklenen servis kataloğu
-// category: 'messaging' | 'email'
+// category: 'messaging' | 'social' | 'email'
 // icon: simpleicons.org slug'ı (yüklenemezse baş harf / letter gösterilir)
 window.VUNO_SERVICES = [
   // ---------- Mesajlaşma Platformları ----------
@@ -16,12 +16,23 @@ window.VUNO_SERVICES = [
   {
     id: 'instagram',
     name: 'Instagram',
-    category: 'messaging',
+    category: 'social',
     url: 'https://www.instagram.com/direct/inbox/',
     color: '#E1306C',
     gradient: 'linear-gradient(135deg, #FEDA75 0%, #FA7E1E 25%, #D62976 50%, #962FBF 75%, #4F5BD5 100%)',
     icon: 'instagram',
-    description: 'Direkt mesajlar'
+    description: 'Akış, Reels ve direkt mesajlar'
+  },
+  {
+    id: 'facebook',
+    name: 'Facebook',
+    category: 'social',
+    url: 'https://www.facebook.com/',
+    color: '#1877F2',
+    gradient: 'linear-gradient(135deg, #1877F2 0%, #0C5DC7 100%)',
+    icon: 'facebook',
+    letter: 'f',
+    description: 'Akış, Reels, Hikayeler ve Mesajlar'
   },
   {
     id: 'messenger',
@@ -56,12 +67,67 @@ window.VUNO_SERVICES = [
   {
     id: 'x',
     name: 'X (Twitter)',
-    category: 'messaging',
-    url: 'https://x.com/messages',
+    category: 'social',
+    url: 'https://x.com/home',
     color: '#111111',
     gradient: 'linear-gradient(135deg, #2b2b2b 0%, #000000 100%)',
     icon: 'x',
-    description: 'Direkt mesajlar'
+    description: 'Akış ve direkt mesajlar'
+  },
+  {
+    id: 'tiktok',
+    name: 'TikTok',
+    category: 'social',
+    url: 'https://www.tiktok.com/',
+    color: '#010101',
+    gradient: 'linear-gradient(135deg, #25F4EE 0%, #111111 50%, #FE2C55 100%)',
+    icon: 'tiktok',
+    letter: 'T',
+    description: 'Kısa videolar ve mesajlar'
+  },
+  {
+    id: 'youtube',
+    name: 'YouTube',
+    category: 'social',
+    url: 'https://www.youtube.com/',
+    color: '#FF0000',
+    gradient: 'linear-gradient(135deg, #FF0000 0%, #CC0000 100%)',
+    icon: 'youtube',
+    letter: '▶',
+    description: 'Videolar, Shorts ve canlı yayınlar'
+  },
+  {
+    id: 'ytmusic',
+    name: 'YouTube Music',
+    category: 'social',
+    url: 'https://music.youtube.com/',
+    color: '#FF0000',
+    gradient: 'linear-gradient(135deg, #FF2A2A 0%, #B30000 100%)',
+    icon: 'youtubemusic',
+    letter: '♪',
+    description: 'Arka planda kesintisiz müzik'
+  },
+  {
+    id: 'threads',
+    name: 'Threads',
+    category: 'social',
+    url: 'https://www.threads.com/',
+    color: '#111111',
+    gradient: 'linear-gradient(135deg, #2a2a2a 0%, #000000 100%)',
+    icon: 'threads',
+    letter: '@',
+    description: 'Meta metin akışı ve sohbetler'
+  },
+  {
+    id: 'reddit',
+    name: 'Reddit',
+    category: 'social',
+    url: 'https://www.reddit.com/',
+    color: '#FF4500',
+    gradient: 'linear-gradient(135deg, #FF5700 0%, #D93A00 100%)',
+    icon: 'reddit',
+    letter: 'r/',
+    description: 'Topluluklar ve mesajlar'
   },
   {
     id: 'linkedin',
@@ -97,16 +163,26 @@ window.VUNO_SERVICES = [
     description: 'Sohbet ve toplantılar'
   },
   {
-    id: 'signal',
-    name: 'Signal',
+    id: 'gchat',
+    name: 'Google Chat',
     category: 'messaging',
-    url: null,
-    color: '#3A76F0',
-    gradient: 'linear-gradient(135deg, #3A76F0 0%, #2C5BC4 100%)',
-    icon: 'signal',
-    unavailable: true,
-    description: 'Signal\'in web sürümü yok',
-    note: 'Signal, güvenlik politikası gereği tarayıcı/web sürümü sunmuyor; bu yüzden diğer servisler gibi gömülemiyor. Bir sonraki sürümde resmi Signal protokolünü kullanan "signal-cli" köprüsü ile entegre edilmesi planlanıyor.'
+    url: 'https://chat.google.com/',
+    color: '#00AC47',
+    gradient: 'linear-gradient(135deg, #00C853 0%, #00893E 100%)',
+    icon: 'googlechat',
+    letter: 'C',
+    description: 'Google ekip sohbetleri'
+  },
+  {
+    id: 'gcalendar',
+    name: 'Google Takvim',
+    category: 'email',
+    url: 'https://calendar.google.com/',
+    color: '#4285F4',
+    gradient: 'linear-gradient(135deg, #4285F4 0%, #1967D2 100%)',
+    icon: 'googlecalendar',
+    letter: '31',
+    description: 'Toplantılar ve hatırlatıcılar'
   },
 
   // ---------- E-Posta Servisleri ----------
@@ -153,7 +229,42 @@ window.VUNO_SERVICES = [
     icon: 'yandex',
     letter: 'Y',
     description: 'Yandex e-postaları'
+  },
+
+  // ---------- Özel Web Uygulaması ----------
+  {
+    id: 'custom',
+    name: 'Özel Site Ekle',
+    category: 'all',
+    isCustom: true,
+    url: '',
+    color: '#6366F1',
+    gradient: 'linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)',
+    icon: null,
+    letter: '+',
+    description: 'Herhangi bir web sitesini ekle'
   }
 ];
 
-window.getService = (id) => window.VUNO_SERVICES.find((s) => s.id === id);
+window.getService = (id, acc) => {
+  if (id === 'custom') {
+    const customUrl = (acc && acc.customUrl) || '';
+    let host = '';
+    try { host = customUrl ? new URL(customUrl).hostname : ''; } catch (_) {}
+    const displayName = (acc && acc.name) || host || 'Özel Site';
+    return {
+      id: 'custom',
+      name: displayName,
+      category: 'all',
+      isCustom: true,
+      url: customUrl,
+      color: '#6366F1',
+      gradient: 'linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)',
+      icon: null,
+      favicon: host ? `https://www.google.com/s2/favicons?sz=128&domain=${encodeURIComponent(host)}` : null,
+      letter: displayName.trim().charAt(0).toUpperCase() || 'W',
+      description: host || 'Özel web uygulaması'
+    };
+  }
+  return window.VUNO_SERVICES.find((s) => s.id === id);
+};

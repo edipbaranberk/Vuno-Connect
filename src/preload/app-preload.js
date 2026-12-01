@@ -30,6 +30,10 @@ contextBridge.exposeInMainWorld('vuno', {
   checkForUpdates: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
   getLocalVersion: () => ipcRenderer.invoke('update:get-local-version'),
+  openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
+  showItemInFolder: (path) => ipcRenderer.invoke('shell:showItemInFolder', path),
+  exportBackup: () => ipcRenderer.invoke('backup:export'),
+  importBackup: () => ipcRenderer.invoke('backup:import'),
 
   onReply: listen('vuno:reply'),
   onOpenNotification: listen('vuno:open-notification'),
@@ -37,5 +41,11 @@ contextBridge.exposeInMainWorld('vuno', {
   onPlaySound: listen('vuno:play-sound'),
   onSettingsChanged: listen('vuno:settings-changed'),
   onWindowFocus: listen('vuno:window-focus'),
-  onUpdateStatus: listen('vuno:update-status')
+  onUpdateStatus: listen('vuno:update-status'),
+  onDownloadStarted: listen('vuno:download-started'),
+  onDownloadComplete: listen('vuno:download-complete'),
+  onToggleBossMode: listen('app:toggle-boss-mode'),
+  onTogglePrivacyBlur: listen('app:toggle-privacy-blur'),
+  onTranslateBubble: listen('vuno:translate-bubble'),
+  onToast: listen('vuno:toast')
 });

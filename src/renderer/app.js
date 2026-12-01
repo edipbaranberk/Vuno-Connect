@@ -9,6 +9,8 @@
     accounts: [],          // { id, service, name, muted, workspace: 'personal'|'work', lastActive }
     activeId: null,        // aktif hesap id'si veya null
     activeWorkspace: 'all',// 'all', 'personal', 'work'
+    splitMode: false,      // İkili Görünüm aktif mi?
+    splitId: null,         // İkili Görünümde sağ panel hesap id'si
     templates: [],         // [{ id, title, text }]
     settings: {},
     unread: {},            // accountId -> sayı
@@ -32,6 +34,9 @@
     const sId = (svc.id || '').toLowerCase();
     if (KNOWN_SERVICES.has(sId)) {
       return `<div class="svc-icon ${size} svc-img-tile"><img src="../../assets/services/${sId}.png" alt="${escapeHtml(svc.name)}" /></div>`;
+    }
+    if (svc.favicon) {
+      return `<div class="svc-icon ${size}" style="background:${svc.gradient}"><img src="${escapeHtml(svc.favicon)}" alt="" style="width:68%;height:68%;object-fit:contain;border-radius:4px;" data-letter="${escapeHtml(svc.letter || svc.name[0])}" /></div>`;
     }
     const inner = svc.icon
       ? `<img src="https://cdn.simpleicons.org/${svc.icon}/ffffff" alt="" data-letter="${escapeHtml((svc.letter || svc.name[0]))}" />`
@@ -62,6 +67,21 @@
     setTimeout(() => el.remove(), 3000);
   }
 
+  function showDownloadToast(filename, savePath) {
+    const el = document.createElement('div');
+    el.className = 'toast success download-toast';
+    el.innerHTML = `<span>📄 <b>${escapeHtml(filename)}</b> indirildi</span>
+      <button class="btn-toast-action" type="button">Klasörde Göster</button>`;
+    el.querySelector('button').addEventListener('click', (e) => {
+      e.stopPropagation();
+      window.vuno.showItemInFolder(savePath);
+      el.remove();
+    });
+    $('#toasts').appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; }, 6000);
+    setTimeout(() => el.remove(), 6400);
+  }
+
   function timeAgo(ts) {
     const diff = Math.floor((Date.now() - ts) / 1000);
     if (diff < 45) return 'şimdi';
@@ -84,6 +104,7 @@
 
   let audioCtx = null;
   function playChime() {
+    if (isBossMode) return; // Gizlilik / Patron modu aktifken asla ses çalma
     try {
       audioCtx = audioCtx || new AudioContext();
       const now = audioCtx.currentTime;
@@ -137,12 +158,26 @@
     rootStyle.setProperty('--glow', 'transparent');
 
     const dnd = await window.vuno.isDndActive();
-    $('#dnd-pill').hidden = !dnd;
-    $('#btn-dnd').classList.toggle('on', dnd);
+    const dndPill = $('#dnd-pill');
+    if (dndPill) dndPill.hidden = !dnd;
+    $('#btn-dnd')?.classList.toggle('on', dnd);
+    $('#btn-privacy-blur')?.classList.toggle('on', !!state.settings.privacyBlur);
     $('#btn-lock').hidden = !(state.settings.lock && state.settings.lock.enabled);
     for (const [id, entry] of webviews) {
       const acc = accountById(id);
       try { entry.wv.setAudioMuted(!!(dnd || (acc && acc.muted))); } catch (_) {}
+      // WhatsApp Web kendi localStorage temasını tuttuğu için Vuno temasıyla senkronize et
+      if (acc && acc.service === 'whatsapp' && entry.ready) {
+        try {
+          entry.wv.executeJavaScript(`(() => {
+            try {
+              const dark = ${isDark ? 'true' : 'false'};
+              document.body.classList.toggle('dark', dark);
+              localStorage.setItem('theme', dark ? '"dark"' : '"light"');
+            } catch (_) {}
+          })()`).catch(() => {});
+        } catch (_) {}
+      }
     }
   }
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applySettingsToUi);
@@ -209,7 +244,7 @@
     list.innerHTML = '';
     const accs = visibleAccounts();
     accs.forEach((acc, idx) => {
-      const svc = window.getService(acc.service);
+      const svc = window.getService(acc.service, acc);
       if (!svc) return;
       const btn = document.createElement('button');
       btn.className = 'side-btn account-btn';
@@ -217,20 +252,31 @@
       btn.dataset.tip = `${svc.name} • ${acc.name}`;
       btn.id = `acc-${acc.id}`;
       btn.classList.toggle('active', state.activeId === acc.id);
+      btn.classList.toggle('split-active', state.splitMode && state.splitId === acc.id);
       btn.classList.toggle('muted-acc', !!acc.muted);
+      const isHibernating = webviews.get(acc.id)?.hibernating;
+      btn.classList.toggle('is-hibernating', !!isHibernating);
       const count = state.unread[acc.id] || 0;
       btn.innerHTML = accIconHtml(acc, svc) +
         (count && !acc.muted ? `<span class="badge">${count > 99 ? '99+' : count}</span>` : '') +
         (acc.muted ? '<span class="muted-dot"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/></svg></span>' : '') +
         (webviews.get(acc.id)?.loading ? '<span class="loading-ring"></span>' : '');
-      btn.addEventListener('click', () => activate(acc.id));
+      btn.addEventListener('click', (e) => {
+        if (e.altKey) {
+          openSplitMode(acc.id);
+        } else {
+          activate(acc.id);
+        }
+      });
       btn.addEventListener('contextmenu', (e) => { e.preventDefault(); openContextMenu(acc, e.clientX, e.clientY); });
 
       const shortcutHint = idx < 9 ? ` <kbd style="margin-left:6px; font-size:10px; opacity:0.75; padding:1px 5px; border:1px solid rgba(255,255,255,0.25); border-radius:4px;">Ctrl+${idx + 1}</kbd>` : '';
       bindTooltip(btn, () => `
         <div class="tip-header">
           <span class="tip-badge" style="background:${svc.gradient}">${escapeHtml(svc.name)}</span>
+          ${state.splitMode && state.splitId === acc.id ? '<span class="tip-badge" style="background:#20c997;">Sağ Ekran</span>' : ''}
           ${acc.muted ? '<span class="tip-muted">🔕 Sessizde</span>' : ''}
+          ${isHibernating ? '<span class="tip-muted" style="color:var(--accent-1);">💤 Uyku modunda</span>' : ''}
           ${count ? `<span class="tip-count">${count} yeni</span>` : ''}
           ${shortcutHint}
         </div>
@@ -246,7 +292,9 @@
     let total = 0;
     for (const acc of state.accounts) if (!acc.muted) total += state.unread[acc.id] || 0;
     window.vuno.setBadge(total, total ? badgeDataUrl(total) : null);
-    document.title = total ? `(${total}) Vuno Connect` : 'Vuno Connect';
+    if (!isBossMode) {
+      document.title = total ? `(${total}) Vuno Connect` : 'Vuno Connect';
+    }
   }
 
   function badgeDataUrl(count) {
@@ -274,7 +322,7 @@
   }
 
   function userAgentForService(acc, url) {
-    const target = url || window.getService(acc.service)?.url || '';
+    const target = url || window.getService(acc.service, acc)?.url || '';
     if (/accounts\.google\.com/i.test(target)) return chromelessUa(CHROME_USER_AGENT);
     return CHROME_USER_AGENT;
   }
@@ -282,6 +330,16 @@
   /* ----------------------------- Görünüm Değiştirme ----------------------------- */
 
   function activate(id) {
+    if (state.splitMode) {
+      if (id === state.splitId) {
+        swapSplit();
+        return;
+      }
+      state.activeId = id;
+      openSplitMode(state.splitId);
+      return;
+    }
+
     state.activeId = id;
     const hasAccount = !!id && !!accountById(id);
     const welcomeView = $('#view-welcome');
@@ -289,7 +347,10 @@
       welcomeView.classList.toggle('active', !hasAccount);
     }
 
-    for (const [accId, entry] of webviews) entry.wrap.classList.toggle('active', accId === id);
+    for (const [accId, entry] of webviews) {
+      entry.wrap.classList.toggle('active', accId === id);
+      entry.wrap.classList.remove('split-active');
+    }
 
     if (hasAccount) {
       const acc = accountById(id);
@@ -309,6 +370,12 @@
         if (!webviews.has(id)) {
           createWebview(acc);
           entry = webviews.get(id);
+        } else if (entry?.hibernating) {
+          entry.hibernating = false;
+          const svc = window.getService(acc.service, acc);
+          const resumeUrl = (entry.savedUrl && !entry.savedUrl.includes('about:blank')) ? entry.savedUrl : svc.url;
+          try { entry.wv.loadURL(resumeUrl); } catch (_) {}
+          toast(`${acc.name} uyandırıldı ⚡`);
         }
 
         if (entry?.wv && acc.service === 'gmail') {
@@ -322,7 +389,7 @@
         }
       }
       webviews.get(id)?.wrap.classList.add('active');
-      const svc = acc && window.getService(acc.service);
+      const svc = acc && window.getService(acc.service, acc);
       $('#titlebar-title').textContent = svc ? `${svc.name} — ${acc.name}` : '';
       setTimeout(() => { try { webviews.get(id)?.wv.focus(); } catch (_) {} }, 50);
     } else {
@@ -345,13 +412,200 @@
     persistAccounts();
   }
 
+  /* ----------------------------- İkili Görünüm (Split View) ----------------------------- */
+
+  function toggleSplitMode() {
+    if (state.splitMode) {
+      closeSplitMode();
+    } else {
+      openSplitMode();
+    }
+  }
+
+  function openSplitMode(secondId) {
+    if (state.accounts.length < 2) {
+      toast('İkili görünüm için en az 2 hesap eklemelisiniz.');
+      return;
+    }
+
+    if (!secondId || secondId === state.activeId) {
+      const other = state.accounts.find((a) => a.id !== state.activeId);
+      if (!other) {
+        openSplitPicker();
+        return;
+      }
+      secondId = other.id;
+    }
+
+    state.splitMode = true;
+    state.splitId = secondId;
+
+    const leftAcc = accountById(state.activeId);
+    const rightAcc = accountById(secondId);
+
+    // Sağ hesabı hazırla / uyandır
+    if (rightAcc) {
+      let rightEntry = webviews.get(secondId);
+      if (!rightEntry) {
+        createWebview(rightAcc);
+        rightEntry = webviews.get(secondId);
+      } else if (rightEntry.hibernating) {
+        rightEntry.hibernating = false;
+        const svc = window.getService(rightAcc.service, rightAcc);
+        const resumeUrl = (rightEntry.savedUrl && !rightEntry.savedUrl.includes('about:blank')) ? rightEntry.savedUrl : svc.url;
+        try { rightEntry.wv.loadURL(resumeUrl); } catch (_) {}
+      }
+      rightAcc.lastActive = Date.now();
+    }
+
+    $('#webviews').classList.add('split-mode');
+    $('#split-topbar').hidden = false;
+    $('#btn-split-view')?.classList.add('active');
+
+    $('#split-left-name').textContent = leftAcc?.name || '-';
+    $('#split-right-name').textContent = rightAcc?.name || '-';
+
+    for (const [accId, entry] of webviews) {
+      const isLeft = accId === state.activeId;
+      const isRight = accId === secondId;
+      entry.wrap.classList.toggle('active', isLeft);
+      entry.wrap.classList.toggle('split-active', isRight);
+    }
+
+    renderSidebar();
+    toast(`İkili Görünüm Açıldı: ${leftAcc?.name || ''} ┃ ${rightAcc?.name || ''}`);
+  }
+
+  function closeSplitMode() {
+    state.splitMode = false;
+    state.splitId = null;
+    $('#webviews').classList.remove('split-mode');
+    $('#split-topbar').hidden = true;
+    $('#btn-split-view')?.classList.remove('active');
+
+    for (const [accId, entry] of webviews) {
+      entry.wrap.classList.toggle('active', accId === state.activeId);
+      entry.wrap.classList.remove('split-active');
+    }
+
+    renderSidebar();
+    toast('Tekli ekrana dönüldü');
+  }
+
+  function swapSplit() {
+    if (!state.splitMode || !state.splitId) return;
+    const oldLeft = state.activeId;
+    const oldRight = state.splitId;
+    state.activeId = oldRight;
+    openSplitMode(oldLeft);
+  }
+
+  function openSplitPicker() {
+    const modal = $('#split-picker-modal');
+    if (!modal) return;
+    const grid = $('#split-picker-grid');
+    grid.innerHTML = '';
+
+    const candidates = state.accounts.filter((a) => a.id !== state.activeId);
+    if (!candidates.length) {
+      toast('İkili görünüm için başka hesap bulunamadı.');
+      return;
+    }
+
+    candidates.forEach((acc) => {
+      const svc = window.getService(acc.service, acc);
+      const card = document.createElement('div');
+      card.className = 'split-picker-card';
+      card.innerHTML = `
+        <div class="split-picker-icon" style="background:${svc?.gradient || 'var(--primary)'}">
+          ${accIconHtml(acc, svc)}
+        </div>
+        <div class="split-picker-meta">
+          <b>${escapeHtml(acc.name)}</b>
+          <span>${escapeHtml(svc?.name || '')} (${acc.workspace === 'work' ? 'İş' : 'Kişisel'})</span>
+        </div>
+      `;
+      card.addEventListener('click', () => {
+        modal.hidden = true;
+        openSplitMode(acc.id);
+      });
+      grid.appendChild(card);
+    });
+
+    modal.hidden = false;
+  }
+
+  /* ------------------- Patron / Gizlilik Modu (Boss Key) ------------------- */
+  let isBossMode = false;
+
+  function toggleBossMode(forceState) {
+    const nextState = forceState !== undefined ? !!forceState : !isBossMode;
+    if (isBossMode === nextState) return;
+    isBossMode = nextState;
+
+    const bossScreen = $('#boss-screen');
+    const bossBtn = $('#btn-boss-key');
+
+    if (isBossMode) {
+      $$('.modal-backdrop').forEach((m) => { m.hidden = true; });
+      const cm = $('#context-menu');
+      if (cm) cm.hidden = true;
+
+      document.title = 'Q4_Finansal_Konsolide_Bütçe_2026_Final.xlsx — Excel';
+
+      for (const [, entry] of webviews) {
+        if (entry.wv) {
+          try { entry.wv.setAudioMuted(true); } catch (_) {}
+        }
+      }
+
+      if (bossScreen) bossScreen.hidden = false;
+      if (bossBtn) bossBtn.classList.add('active');
+    } else {
+      if (bossScreen) bossScreen.hidden = true;
+      if (bossBtn) bossBtn.classList.remove('active');
+
+      for (const [id, entry] of webviews) {
+        const acc = accountById(id);
+        if (entry.wv) {
+          try { entry.wv.setAudioMuted(!!acc?.muted); } catch (_) {}
+        }
+      }
+
+      updateBadges();
+    }
+  }
+
+  function initExcelInteractions() {
+    const table = $('#excel-grid-table');
+    const nameBox = $('#excel-name-box');
+    const formulaInput = $('#excel-formula-input');
+    if (!table) return;
+
+    table.addEventListener('click', (e) => {
+      const td = e.target.closest('td[data-cell]');
+      if (!td) return;
+      $$('.excel-cell-active', table).forEach((el) => el.classList.remove('excel-cell-active'));
+      td.classList.add('excel-cell-active');
+      const cellId = td.dataset.cell || '';
+      const cellVal = td.dataset.val || td.textContent.trim();
+      if (nameBox) nameBox.textContent = cellId;
+      if (formulaInput) formulaInput.value = cellVal;
+    });
+
+    $('#btn-boss-exit')?.addEventListener('click', () => toggleBossMode(false));
+    $('#btn-boss-title-close')?.addEventListener('click', () => toggleBossMode(false));
+  }
+
   /* ----------------------------- Webview Yönetimi ----------------------------- */
 
   function bindWebviewEvents(acc, entry) {
     const wv = entry.wv;
     wv.addEventListener('dom-ready', () => {
       entry.ready = true;
+      entry.blurCssKey = null;
       applySettingsToUi();
+      applyPrivacyBlurToWebview(entry);
     });
     wv.addEventListener('did-start-loading', () => { entry.loading = true; renderSidebar(); });
     wv.addEventListener('did-stop-loading', () => {
@@ -362,6 +616,10 @@
     wv.addEventListener('did-fail-load', (e) => {
       if (e.errorCode === -3 || !e.isMainFrame) return;
       showError(entry, acc, e.errorDescription);
+    });
+    wv.addEventListener('render-process-gone', (e) => {
+      console.error(`[webview crashed] ${acc.name}:`, e.details);
+      showCrashRecovery(entry, acc, e.details?.reason);
     });
 
     wv.addEventListener('page-title-updated', (e) => {
@@ -393,7 +651,7 @@
           // Eğer son 30 saniye içinde web servisin kendisinden bildirim geldiyse mükerrer olmasın
           const recentRealNotif = entry.lastNotif && (Date.now() - entry.lastNotif.at < 30000);
           if (!recentRealNotif) {
-            const svc = window.getService(acc.service);
+            const svc = window.getService(acc.service, acc);
             handleIncoming(acc, {
               id: 'title-fallback-' + Date.now(),
               title: svc ? svc.name : 'Yeni Bildirim',
@@ -401,6 +659,13 @@
               icon: ''
             });
           }
+        }
+      } else {
+        // Başlıkta okunmamış sayısı kalmadıysa (telefondan vb. okunduysa) sıfırla
+        if (state.unread[acc.id]) {
+          state.unread[acc.id] = 0;
+          entry.highestNotifiedCount = 0;
+          renderSidebar();
         }
       }
     });
@@ -421,7 +686,7 @@
   }
 
   function createWebview(acc) {
-    const svc = window.getService(acc.service);
+    const svc = window.getService(acc.service, acc);
     if (!svc || !svc.url) return;
 
     const wrap = document.createElement('div');
@@ -453,6 +718,24 @@
       <p class="muted">${escapeHtml(desc || 'İnternet bağlantını kontrol et.')}</p>
       <button class="btn primary">Tekrar dene</button></div>`;
     el.querySelector('button').addEventListener('click', () => { hideError(entry); entry.wv.reload(); });
+    entry.wrap.appendChild(el);
+    entry.errorEl = el;
+  }
+
+  function showCrashRecovery(entry, acc, reason) {
+    hideError(entry);
+    const el = document.createElement('div');
+    el.className = 'webview-error';
+    const reasonText = reason === 'oom' ? 'Yetersiz bellek (Out of Memory)' : (reason || 'Beklenmeyen işlem hatası');
+    el.innerHTML = `<div class="box">
+      <h2>Servis Beklenmedik Şekilde Durdu ⚠️</h2>
+      <p class="muted"><b>${escapeHtml(acc.name)}</b> sekmesi kapandı (${escapeHtml(reasonText)}). Yeniden başlatmak için butona basabilirsiniz.</p>
+      <button class="btn primary">Sekmeyi Yeniden Yükle</button></div>`;
+    el.querySelector('button').addEventListener('click', () => {
+      hideError(entry);
+      const svc = window.getService(acc.service, acc);
+      entry.wv.loadURL(svc?.url || entry.wv.getURL());
+    });
     entry.wrap.appendChild(el);
     entry.errorEl = el;
   }
@@ -505,7 +788,7 @@
 
     if (acc.muted) return;
 
-    const svc = window.getService(acc.service);
+    const svc = window.getService(acc.service, acc);
 
     window.vuno.notify({
       key: uid(),
@@ -559,7 +842,7 @@
     const q = (query || '').toLowerCase().trim();
 
     const matchedAccounts = state.accounts.filter((a) => {
-      const svc = window.getService(a.service);
+      const svc = window.getService(a.service, a);
       return !q || a.name.toLowerCase().includes(q) || (svc && svc.name.toLowerCase().includes(q));
     });
 
@@ -572,7 +855,7 @@
     if (matchedAccounts.length) {
       html += '<div style="padding:6px 12px; font-size:11px; font-weight:700; color:var(--text-3); text-transform:uppercase; letter-spacing:0.5px;">Bağlı Hesaplar</div>';
       html += matchedAccounts.map((acc) => {
-        const svc = window.getService(acc.service);
+        const svc = window.getService(acc.service, acc);
         const unread = state.unread[acc.id] || 0;
         return `<div class="search-item" data-acc-id="${acc.id}">
           ${svc ? accIconHtml(acc, svc, 'sm') : ''}
@@ -623,6 +906,21 @@
 
   $('#btn-search-trigger').addEventListener('click', openSearchModal);
   $('#global-search-input').addEventListener('input', (e) => renderSearchResults(e.target.value));
+  $('#global-search-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const firstAcc = $('#search-results-list .search-item[data-acc-id]');
+      if (firstAcc) {
+        $('#search-modal').hidden = true;
+        activate(firstAcc.dataset.accId);
+        return;
+      }
+      const firstSvc = $('#search-results-list .search-item[data-svc-id]');
+      if (firstSvc) {
+        $('#search-modal').hidden = true;
+        openAddModal(firstSvc.dataset.svcId);
+      }
+    }
+  });
 
   /* ----------------------------- Hazır Şablonlar (Canned Responses) ----------------------------- */
 
@@ -688,7 +986,7 @@
     const grid = $('#service-grid');
     grid.innerHTML = '';
     const filtered = window.VUNO_SERVICES.filter((svc) => {
-      if (activeAddCat === 'all') return true;
+      if (activeAddCat === 'all' || svc.isCustom) return true;
       return (svc.category || 'messaging') === activeAddCat;
     });
 
@@ -731,28 +1029,58 @@
     $('#add-step-icon').outerHTML = stepIconHtml;
     const count = state.accounts.filter((a) => a.service === svc.id).length;
     const input = $('#add-name');
-    input.value = count ? `${svc.name} ${count + 1}` : (state.activeWorkspace === 'work' ? `${svc.name} (İş)` : `${svc.name} (Kişisel)`);
+    const urlRow = $('#add-custom-url-row');
+    const urlInput = $('#add-custom-url');
+    if (svc.isCustom) {
+      input.value = '';
+      if (urlRow) urlRow.hidden = false;
+      if (urlInput) urlInput.value = '';
+    } else {
+      input.value = count ? `${svc.name} ${count + 1}` : (state.activeWorkspace === 'work' ? `${svc.name} (İş)` : `${svc.name} (Kişisel)`);
+      if (urlRow) urlRow.hidden = true;
+    }
     const wsSelect = $('#add-workspace-group');
     if (wsSelect) wsSelect.value = state.activeWorkspace === 'work' ? 'work' : 'personal';
-    setTimeout(() => { input.focus(); input.select(); }, 30);
+    setTimeout(() => {
+      if (svc.isCustom && urlInput) { urlInput.focus(); }
+      else { input.focus(); input.select(); }
+    }, 30);
   }
 
   function confirmAdd() {
     if (!pendingService) return;
     const wsGroup = $('#add-workspace-group')?.value || 'personal';
+    let customUrl = '';
+    if (pendingService.isCustom) {
+      let raw = ($('#add-custom-url')?.value || '').trim();
+      if (!raw) return toast('Lütfen bir web adresi (URL) girin', 'error');
+      if (!/^https?:\/\//i.test(raw)) raw = 'https://' + raw;
+      try {
+        const u = new URL(raw);
+        if (u.protocol !== 'https:') return toast('Güvenlik için yalnızca https:// adresleri desteklenir', 'error');
+        customUrl = u.toString();
+      } catch (_) {
+        return toast('Geçersiz web adresi (örn. https://chatgpt.com)', 'error');
+      }
+    }
+    let fallbackName = pendingService.name;
+    if (pendingService.isCustom && customUrl) {
+      try { fallbackName = new URL(customUrl).hostname.replace(/^www\./, ''); } catch (_) {}
+    }
     const acc = {
       id: uid(),
       service: pendingService.id,
-      name: $('#add-name').value.trim() || pendingService.name,
+      name: $('#add-name').value.trim() || fallbackName,
       muted: false,
       workspace: wsGroup,
-      lastActive: Date.now()
+      lastActive: Date.now(),
+      ...(customUrl ? { customUrl } : {})
     };
     state.accounts.push(acc);
     $('#add-modal').hidden = true;
     createWebview(acc);
     activate(acc.id);
-    toast(`${pendingService.name} eklendi (${wsGroup === 'work' ? 'İş' : 'Kişisel'})`, 'success');
+    toast(`${acc.name} eklendi (${wsGroup === 'work' ? 'İş' : 'Kişisel'})`, 'success');
     pendingService = null;
   }
 
@@ -764,6 +1092,7 @@
   });
   $('#add-confirm').addEventListener('click', confirmAdd);
   $('#add-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') confirmAdd(); });
+  $('#add-custom-url')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') confirmAdd(); });
 
   $$('#service-cat-tabs .cat-pill').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -777,7 +1106,7 @@
 
   function openContextMenu(acc, x, y) {
     const menu = $('#context-menu');
-    const svc = window.getService(acc.service);
+    const svc = window.getService(acc.service, acc);
     const idx = state.accounts.indexOf(acc);
     menu.innerHTML = `
       <div class="cm-head">${escapeHtml(svc.name)} • ${escapeHtml(acc.name)} (${acc.workspace === 'work' ? 'İş' : 'Kişisel'})</div>
@@ -785,6 +1114,7 @@
       <button data-act="reset-url"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M3 21v-5h5"/></svg>Giriş sayfasına dön</button>
       <button data-act="toggle-ws"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>Grubu Değiştir: ${acc.workspace === 'work' ? 'Kişisel Yap' : 'İş Yap'}</button>
       <button data-act="mute"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z${acc.muted ? 'M15.5 8.5a5 5 0 0 1 0 7' : 'M23 9l-6 6M17 9l6 6'}"/></svg>${acc.muted ? 'Sesi aç' : 'Sessize al'}</button>
+      <button data-act="split"><svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></svg>İkili Görünümde Sağda Aç</button>
       <button data-act="rename"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Yeniden adlandır</button>
       <button data-act="change-logo"><svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>Simge / Logo Değiştir</button>
       ${idx > 0 ? '<button data-act="up"><svg viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg>Yukarı taşı</button>' : ''}
@@ -816,6 +1146,10 @@
         toast(`Hesap "${acc.workspace === 'work' ? 'İş' : 'Kişisel'}" grubuna taşındı`);
       }
       if (act === 'mute') { acc.muted = !acc.muted; applySettingsToUi(); }
+      if (act === 'split') {
+        openSplitMode(acc.id);
+        return;
+      }
       if (act === 'rename') {
         const btn = document.getElementById(`acc-${acc.id}`);
         startRename(acc, btn);
@@ -832,6 +1166,7 @@
       }
       if (act === 'remove') {
         if (!confirm(`"${acc.name}" (${svc.name}) kaldırılsın mı? Bu hesabın oturumu kapanır.`)) return;
+        if (state.splitId === acc.id) closeSplitMode();
         destroyWebview(acc.id);
         window.vuno.clearSession(`persist:vuno-${acc.id}`);
         state.accounts = state.accounts.filter((a) => a.id !== acc.id);
@@ -878,7 +1213,7 @@
 
   function openLogoModal(acc) {
     logoModalAccount = acc;
-    const svc = window.getService(acc.service);
+    const svc = window.getService(acc.service, acc);
     logoModalSelectedIcon = acc.customIcon || null;
 
     $('#logo-modal-subtitle').textContent = `"${acc.name}" (${svc.name}) için kenar çubuğunda görünecek simgeyi özelleştirin.`;
@@ -911,7 +1246,7 @@
 
   function updateLogoPreview() {
     if (!logoModalAccount) return;
-    const svc = window.getService(logoModalAccount.service);
+    const svc = window.getService(logoModalAccount.service, logoModalAccount);
     const prevIconEl = $('#logo-preview-icon');
     if (logoModalSelectedIcon) {
       prevIconEl.innerHTML = `<div class="svc-icon svc-img-tile"><img src="${logoModalSelectedIcon}" alt="" /></div>`;
@@ -1004,6 +1339,10 @@
     $$('[data-setting]').forEach((el) => { el.checked = !!s[el.dataset.setting]; });
     $$('#seg-theme button').forEach((b) => b.classList.toggle('active', b.dataset.value === s.theme));
     renderAccentPalette();
+    const trLangEl = $('#set-translate-lang');
+    if (trLangEl) trLangEl.value = s.translateTargetLang || 'tr';
+    const trReplyEl = $('#set-translate-reply-lang');
+    if (trReplyEl) trReplyEl.value = s.translateReplyLang || 'ask';
     $('#dnd-schedule-enabled').checked = !!s.dndSchedule?.enabled;
     $('#dnd-from').value = s.dndSchedule?.from || '23:00';
     $('#dnd-to').value = s.dndSchedule?.to || '08:00';
@@ -1030,6 +1369,12 @@
     $$('#seg-theme button').forEach((x) => x.classList.toggle('active', x === b));
     saveSettings({ theme: b.dataset.value });
   }));
+  $('#set-translate-lang')?.addEventListener('change', (e) => {
+    saveSettings({ translateTargetLang: e.target.value });
+  });
+  $('#set-translate-reply-lang')?.addEventListener('change', (e) => {
+    saveSettings({ translateReplyLang: e.target.value });
+  });
   const saveSchedule = () => saveSettings({
     dndSchedule: { enabled: $('#dnd-schedule-enabled').checked, from: $('#dnd-from').value || '23:00', to: $('#dnd-to').value || '08:00' }
   });
@@ -1069,6 +1414,149 @@
 
   /* ----------------------------- Diğer Düğmeler ----------------------------- */
 
+  $('#btn-split-view')?.addEventListener('click', toggleSplitMode);
+  $('#btn-split-swap')?.addEventListener('click', swapSplit);
+  $('#btn-split-exit')?.addEventListener('click', closeSplitMode);
+  $('#btn-boss-key')?.addEventListener('click', () => toggleBossMode());
+  if (window.vuno?.onToggleBossMode) window.vuno.onToggleBossMode(() => toggleBossMode());
+
+  /* Sürükle & Bırak: Sidebar hesap simgelerini sol/sağ panele sürükleme */
+  (function initDragDrop() {
+    const overlay = $('#split-drop-overlay');
+    const zoneLeft = $('#drop-zone-left');
+    const zoneRight = $('#drop-zone-right');
+    if (!overlay || !zoneLeft || !zoneRight) return;
+
+    let dragAccId = null;
+
+    // Sidebar'daki hesap butonuna drag özelliği ekle (renderSidebar'dan sonra çağrılır)
+    function bindDragToAccountBtn(btn, accId) {
+      btn.setAttribute('draggable', 'true');
+      btn.addEventListener('dragstart', (e) => {
+        dragAccId = accId;
+        btn.classList.add('is-dragging');
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', accId);
+        // Split modunda overlay'i göster, değilse sol/sağ ipucu ver
+        requestAnimationFrame(() => {
+          overlay.hidden = false;
+          if (!state.splitMode) {
+            zoneLeft.querySelector('h3').textContent = 'Sol Ekranda Aç';
+            zoneLeft.querySelector('p').textContent = 'Tekli görünümde bu servise geçer';
+            zoneRight.querySelector('h3').textContent = 'Sağ Ekrana Yerleştir';
+            zoneRight.querySelector('p').textContent = 'İkili görünüm açılır, bu servis sağda görünür';
+          } else {
+            zoneLeft.querySelector('h3').textContent = 'Sol Ekrana Yerleştir';
+            zoneLeft.querySelector('p').textContent = 'Bu servisi sol panelde açar';
+            zoneRight.querySelector('h3').textContent = 'Sağ Ekrana Yerleştir';
+            zoneRight.querySelector('p').textContent = 'Bu servisi sağ panelde açar';
+          }
+        });
+      });
+      btn.addEventListener('dragend', () => {
+        btn.classList.remove('is-dragging');
+        overlay.hidden = true;
+        dragAccId = null;
+        $$('.split-drop-zone').forEach((z) => z.classList.remove('drag-over'));
+        $$('.account-btn.drag-reorder-over').forEach((b) => b.classList.remove('drag-reorder-over'));
+      });
+
+      // Sidebar içi sürükle-bırak ile hesap sıralama
+      btn.addEventListener('dragover', (e) => {
+        if (!dragAccId || dragAccId === accId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = 'move';
+        $$('.account-btn.drag-reorder-over').forEach((b) => b.classList.remove('drag-reorder-over'));
+        btn.classList.add('drag-reorder-over');
+      });
+      btn.addEventListener('dragleave', () => {
+        btn.classList.remove('drag-reorder-over');
+      });
+      btn.addEventListener('drop', (e) => {
+        if (!dragAccId || dragAccId === accId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        btn.classList.remove('drag-reorder-over');
+        overlay.hidden = true;
+        const fromIdx = state.accounts.findIndex((a) => a.id === dragAccId);
+        const toIdx = state.accounts.findIndex((a) => a.id === accId);
+        if (fromIdx !== -1 && toIdx !== -1 && fromIdx !== toIdx) {
+          const [moved] = state.accounts.splice(fromIdx, 1);
+          state.accounts.splice(toIdx, 0, moved);
+          persistAccounts();
+          renderSidebar();
+        }
+      });
+    }
+
+    // renderSidebar sonrası drag bağlaması
+    const origRenderSidebar = window._renderSidebarHook;
+    // hook'u renderSidebar içine enjekte etmek yerine MutationObserver kullanıyoruz
+    const accountList = $('#account-list');
+    if (accountList) {
+      new MutationObserver(() => {
+        $$('.account-btn', accountList).forEach((btn) => {
+          if (btn.getAttribute('draggable') === 'true') return; // zaten bağlı
+          const accId = btn.dataset.id;
+          if (accId) bindDragToAccountBtn(btn, accId);
+        });
+      }).observe(accountList, { childList: true, subtree: false });
+    }
+
+    // Drop bölgeleri
+    [zoneLeft, zoneRight].forEach((zone) => {
+      zone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        $$('.split-drop-zone').forEach((z) => z.classList.remove('drag-over'));
+        zone.classList.add('drag-over');
+      });
+      zone.addEventListener('dragleave', (e) => {
+        if (!zone.contains(e.relatedTarget)) zone.classList.remove('drag-over');
+      });
+    });
+
+    zoneLeft.addEventListener('drop', (e) => {
+      e.preventDefault();
+      overlay.hidden = true;
+      $$('.split-drop-zone').forEach((z) => z.classList.remove('drag-over'));
+      const id = dragAccId || e.dataTransfer.getData('text/plain');
+      if (!id) return;
+      if (state.splitMode) {
+        // Sol paneli değiştir: aktif sol = id, sağ aynı kalır
+        state.activeId = id;
+        openSplitMode(state.splitId);
+      } else {
+        activate(id);
+      }
+    });
+
+    zoneRight.addEventListener('drop', (e) => {
+      e.preventDefault();
+      overlay.hidden = true;
+      $$('.split-drop-zone').forEach((z) => z.classList.remove('drag-over'));
+      const id = dragAccId || e.dataTransfer.getData('text/plain');
+      if (!id) return;
+      if (state.splitMode) {
+        // Sağ paneli değiştir
+        openSplitMode(id);
+      } else {
+        // İkili görünüm yoksa aç, bu servis sağa gitsin
+        const prevActive = state.activeId || state.accounts.find((a) => a.id !== id)?.id;
+        if (!prevActive || prevActive === id) {
+          toast('İkili görünüm için farklı iki hesap seçin.');
+          return;
+        }
+        state.activeId = prevActive;
+        openSplitMode(id);
+      }
+    });
+
+    // Overlay'e sürükleyip sürüklemeyi iptal etmek için arka plan tıklaması
+    overlay.addEventListener('dragover', (e) => { e.preventDefault(); });
+  })();
+
   $('#btn-dnd')?.addEventListener('click', async () => {
     await saveSettings({ dnd: !state.settings.dnd });
     toast(state.settings.dnd ? 'Rahatsız Etme açıldı 🔕' : 'Rahatsız Etme kapatıldı 🔔');
@@ -1080,8 +1568,34 @@
   $$('.modal-backdrop').forEach((m) => m.addEventListener('mousedown', (e) => { if (e.target === m) m.hidden = true; }));
 
   document.addEventListener('keydown', (e) => {
+    // Patron Modu açıkken ESC veya F12 ile çık
+    if (isBossMode) {
+      if (e.key === 'Escape' || e.key === 'F12' || ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'B' || e.key === 'b'))) {
+        e.preventDefault();
+        toggleBossMode(false);
+        return;
+      }
+      return; // Patron modu aktifken normal kısayolları yut
+    }
+
+    // F12 veya Ctrl+Shift+B -> Patron Modunu Aç
+    if (e.key === 'F12' || ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'B' || e.key === 'b'))) {
+      e.preventDefault();
+      toggleBossMode(true);
+      return;
+    }
+
+    // Ctrl + \ -> İkili Görünüm Aç/Kapat
+    if ((e.ctrlKey || e.metaKey) && (e.key === '\\' || e.key === '|')) {
+      e.preventDefault();
+      toggleSplitMode();
+      return;
+    }
+
     if (e.key === 'Escape') {
       $$('.modal-backdrop').forEach((m) => { m.hidden = true; });
+      const tb = $('#translate-bubble');
+      if (tb) tb.hidden = true;
     }
     // Ctrl+K -> Evrensel Arama
     if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
@@ -1100,6 +1614,52 @@
       if (accs[n - 1]) {
         e.preventDefault();
         activate(accs[n - 1].id);
+      }
+    }
+    // Ctrl + Tab -> Sonraki hesaba geç / Ctrl + Shift + Tab -> Önceki hesaba geç
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Tab' && !state.locked) {
+      e.preventDefault();
+      const accs = visibleAccounts();
+      if (accs.length > 1) {
+        const currentIndex = accs.findIndex((a) => a.id === state.activeId);
+        let nextIndex;
+        if (e.shiftKey) {
+          nextIndex = currentIndex <= 0 ? accs.length - 1 : currentIndex - 1;
+        } else {
+          nextIndex = currentIndex >= accs.length - 1 ? 0 : currentIndex + 1;
+        }
+        activate(accs[nextIndex].id);
+      }
+    }
+    // Ctrl + Plus / Ctrl + Minus / Ctrl + 0 -> Aktif webview yakınlaştırma (Zoom)
+    if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '=')) {
+      e.preventDefault();
+      const entry = state.activeId && webviews.get(state.activeId);
+      if (entry?.wv && typeof entry.wv.getZoomLevel === 'function') {
+        entry.wv.getZoomLevel((lvl) => {
+          const next = Math.min((lvl || 0) + 0.5, 3.0);
+          entry.wv.setZoomLevel(next);
+          toast(`Yakınlaştırma: %${Math.round(Math.pow(1.2, next) * 100)}`);
+        });
+      }
+    }
+    if ((e.ctrlKey || e.metaKey) && (e.key === '-' || e.key === '_')) {
+      e.preventDefault();
+      const entry = state.activeId && webviews.get(state.activeId);
+      if (entry?.wv && typeof entry.wv.getZoomLevel === 'function') {
+        entry.wv.getZoomLevel((lvl) => {
+          const next = Math.max((lvl || 0) - 0.5, -2.5);
+          entry.wv.setZoomLevel(next);
+          toast(`Yakınlaştırma: %${Math.round(Math.pow(1.2, next) * 100)}`);
+        });
+      }
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key === '0') {
+      e.preventDefault();
+      const entry = state.activeId && webviews.get(state.activeId);
+      if (entry?.wv && typeof entry.wv.setZoomLevel === 'function') {
+        entry.wv.setZoomLevel(0);
+        toast('Yakınlaştırma sıfırlandı (%100)');
       }
     }
   });
@@ -1193,6 +1753,218 @@
       }
     }
   });
+
+  window.vuno.onDownloadStarted?.(({ filename }) => {
+    toast(`İndiriliyor: ${filename}...`);
+  });
+  window.vuno.onDownloadComplete?.(({ filename, savePath }) => {
+    showDownloadToast(filename, savePath);
+  });
+
+  /* ------------------- Sağ Tık Anlık Çeviri Baloncuğu (Bing + Google Web Yedek) ------------------- */
+  let tbSourceText = '';
+  let tbTranslatedText = '';
+  let tbFallbackUrl = '';
+  let tbReqId = 0;
+
+  async function runTranslateBubble(text, targetLang = 'tr') {
+    const bubble = $('#translate-bubble');
+    const body = $('#tb-body');
+    const badge = $('#tb-lang-badge');
+    const providerEl = $('#tb-provider');
+    const selectEl = $('#tb-target-lang');
+    if (!bubble || !body) return;
+
+    tbSourceText = String(text || '').trim();
+    if (!tbSourceText) return;
+    tbTranslatedText = '';
+    tbFallbackUrl = `https://translate.google.com/?sl=auto&tl=${encodeURIComponent(targetLang)}&text=${encodeURIComponent(tbSourceText.slice(0, 3500))}&op=translate`;
+
+    if (selectEl) selectEl.value = targetLang;
+    if (badge) badge.textContent = `AUTO → ${targetLang.toUpperCase()}`;
+    if (providerEl) providerEl.textContent = 'Bing Çeviri';
+    const googleBtn = $('#tb-open-google');
+    if (googleBtn) googleBtn.hidden = true;
+    body.classList.add('loading');
+    body.textContent = 'Çevriliyor...';
+    bubble.hidden = false;
+
+    const myReq = ++tbReqId;
+    try {
+      const res = await window.vuno.translate(tbSourceText, targetLang, 'auto');
+      if (myReq !== tbReqId) return;
+      if (res?.fallbackWebUrl) tbFallbackUrl = res.fallbackWebUrl;
+
+      if (res && res.ok && res.text) {
+        tbTranslatedText = res.text;
+        body.classList.remove('loading');
+        body.textContent = res.text;
+        const det = (res.detectedLang || 'auto').toUpperCase();
+        if (badge) badge.textContent = `${det} → ${targetLang.toUpperCase()}`;
+        if (providerEl) providerEl.textContent = res.provider || 'Bing Çeviri';
+        if (googleBtn) googleBtn.hidden = true;
+      } else {
+        // Bing ve Google yedek API yanıt vermezse tarayıcıda Google Çeviri'yi aç
+        body.classList.remove('loading');
+        body.textContent = 'Çeviri servislerine ulaşılamadı — Google Çeviri web sayfası açılıyor...';
+        if (providerEl) providerEl.textContent = 'Google Çeviri (Web)';
+        if (googleBtn) googleBtn.hidden = false;
+        if (tbFallbackUrl) window.vuno.openExternal(tbFallbackUrl);
+      }
+    } catch (_) {
+      if (myReq !== tbReqId) return;
+      body.classList.remove('loading');
+      body.textContent = 'Bağlantı kurulamadı — Google Çeviri web sayfası açılıyor...';
+      if (googleBtn) googleBtn.hidden = false;
+      if (tbFallbackUrl) window.vuno.openExternal(tbFallbackUrl);
+    }
+  }
+
+  $('#tb-close')?.addEventListener('click', () => {
+    const b = $('#translate-bubble');
+    if (b) b.hidden = true;
+  });
+  $('#tb-target-lang')?.addEventListener('change', (e) => {
+    if (tbSourceText) runTranslateBubble(tbSourceText, e.target.value);
+  });
+  $('#tb-copy')?.addEventListener('click', async () => {
+    const toCopy = tbTranslatedText || tbSourceText;
+    if (!toCopy) return;
+    try {
+      await navigator.clipboard.writeText(toCopy);
+      toast('Çeviri kopyalandı');
+    } catch (_) {}
+  });
+  $('#tb-open-google')?.addEventListener('click', () => {
+    if (tbFallbackUrl) window.vuno.openExternal(tbFallbackUrl);
+  });
+
+  window.vuno.onTranslateBubble?.(({ text, targetLang }) => {
+    if (state.locked || isBossMode) return;
+    runTranslateBubble(text, targetLang || state.settings.translateTargetLang || 'tr');
+  });
+  window.vuno.onToast?.(({ msg, type }) => {
+    if (msg) toast(msg, type || '');
+  });
+
+  /* ------------------- Gizlilik Bulanıklaştırma (Privacy Blur) ------------------- */
+  const PRIVACY_BLUR_CSS = `
+    /* Sohbet listeleri, mesaj içerikleri, profil fotoğrafları ve e-posta satırları */
+    #pane-side [role="listitem"],
+    #pane-side [role="row"],
+    #main [role="row"],
+    .message-in, .message-out,
+    .chat-list .ListItem, .Message,
+    [role="grid"] [role="row"],
+    [role="listbox"] [role="option"],
+    [data-testid="conversation"],
+    [data-testid="messageEntry"],
+    [aria-label*="Sohbet"] [role="listitem"],
+    [aria-label*="Chats"] [role="listitem"],
+    [aria-label*="Messages"] [role="row"],
+    tr.zA,
+    div[role="option"] {
+      filter: blur(7px) !important;
+      transition: filter 160ms ease !important;
+    }
+    #pane-side [role="listitem"]:hover,
+    #pane-side [role="row"]:hover,
+    #main [role="row"]:hover,
+    .message-in:hover, .message-out:hover,
+    .chat-list .ListItem:hover, .Message:hover,
+    [role="grid"] [role="row"]:hover,
+    [role="listbox"] [role="option"]:hover,
+    [data-testid="conversation"]:hover,
+    [data-testid="messageEntry"]:hover,
+    [aria-label*="Sohbet"] [role="listitem"]:hover,
+    [aria-label*="Chats"] [role="listitem"]:hover,
+    [aria-label*="Messages"] [role="row"]:hover,
+    tr.zA:hover,
+    div[role="option"]:hover {
+      filter: blur(0px) !important;
+    }
+  `;
+
+  async function applyPrivacyBlurToWebview(entry) {
+    if (!entry || !entry.ready || !entry.wv) return;
+    try {
+      if (state.settings.privacyBlur) {
+        if (!entry.blurCssKey) {
+          entry.blurCssKey = await entry.wv.insertCSS(PRIVACY_BLUR_CSS);
+        }
+      } else if (entry.blurCssKey) {
+        await entry.wv.removeInsertedCSS(entry.blurCssKey);
+        entry.blurCssKey = null;
+      }
+    } catch (_) {}
+  }
+
+  async function togglePrivacyBlur() {
+    const next = !state.settings.privacyBlur;
+    await saveSettings({ privacyBlur: next });
+    for (const [, entry] of webviews) applyPrivacyBlurToWebview(entry);
+    toast(next ? 'Gizlilik Bulanıklaştırma açıldı 👁️‍🗨️' : 'Gizlilik Bulanıklaştırma kapatıldı');
+  }
+
+  $('#btn-privacy-blur')?.addEventListener('click', togglePrivacyBlur);
+  window.vuno.onTogglePrivacyBlur?.(() => togglePrivacyBlur());
+
+  /* ------------------- Başlık Çubuğu Geri / İleri / Yenile ------------------- */
+  function activeWebview() {
+    const entry = state.activeId && webviews.get(state.activeId);
+    return entry && entry.ready && entry.wv ? entry.wv : null;
+  }
+
+  $('#btn-nav-back')?.addEventListener('click', () => {
+    const wv = activeWebview();
+    try { if (wv && wv.canGoBack()) wv.goBack(); } catch (_) {}
+  });
+  $('#btn-nav-forward')?.addEventListener('click', () => {
+    const wv = activeWebview();
+    try { if (wv && wv.canGoForward()) wv.goForward(); } catch (_) {}
+  });
+  $('#btn-nav-reload')?.addEventListener('click', () => {
+    const wv = activeWebview();
+    try { if (wv) wv.reload(); } catch (_) {}
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (isBossMode || state.locked) return;
+    if (e.altKey && e.key === 'ArrowLeft') {
+      const wv = activeWebview();
+      if (wv && wv.canGoBack()) { e.preventDefault(); wv.goBack(); }
+    } else if (e.altKey && e.key === 'ArrowRight') {
+      const wv = activeWebview();
+      if (wv && wv.canGoForward()) { e.preventDefault(); wv.goForward(); }
+    } else if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'r' || e.key === 'R'))) {
+      const wv = activeWebview();
+      if (wv) { e.preventDefault(); wv.reload(); }
+    } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'P' || e.key === 'p')) {
+      e.preventDefault();
+      togglePrivacyBlur();
+    }
+  });
+
+  /* ------------------- Yedekleme (Dışa / İçe Aktar) ------------------- */
+  $('#btn-export-backup')?.addEventListener('click', async () => {
+    const res = await window.vuno.exportBackup();
+    if (res && res.ok) {
+      toast('Yedek başarıyla kaydedildi 💾', 'success');
+    } else if (!res?.canceled) {
+      toast('Yedek dışa aktarılamadı', 'error');
+    }
+  });
+
+  $('#btn-import-backup')?.addEventListener('click', async () => {
+    const res = await window.vuno.importBackup();
+    if (res && res.ok) {
+      toast(`Yedek geri yüklendi (${res.count} hesap) — yenileniyor...`, 'success');
+      setTimeout(() => location.reload(), 900);
+    } else if (!res?.canceled) {
+      toast('Geçersiz yedek dosyası', 'error');
+    }
+  });
+
   setInterval(applySettingsToUi, 60000);
 
   /* ----------------------------- Başlat ----------------------------- */
@@ -1214,6 +1986,7 @@
     $$('.ws-btn').forEach((b) => b.classList.toggle('active', b.dataset.ws === state.activeWorkspace));
 
     buildKeypad();
+    initExcelInteractions();
     // Statik kenar çubuğu butonlarına uçan tooltip bağla
     $$('.sidebar [data-tip]').forEach((b) => {
       if (b.classList.contains('account-btn')) return;
@@ -1221,12 +1994,36 @@
     });
     await applySettingsToUi();
 
-    for (const acc of state.accounts) createWebview(acc);
-
     const startId = data.activeAccountId && accountById(data.activeAccountId)
       ? data.activeAccountId
       : (state.accounts.length ? state.accounts[0].id : null);
+
+    // Tembel Yükleme (Lazy Load): Açılışta yalnızca başlangıç hesabını yükle (RAM ve açılış hızı optimizasyonu)
+    if (startId) {
+      const startAcc = accountById(startId);
+      if (startAcc) createWebview(startAcc);
+    }
     activate(startId);
+
+    // 30 dakikadan uzun süre kullanılmayan arka plan hesaplarını uyku moduna al (RAM koruma)
+    // Sesli/görüntülü arama veya müzik/video oynatan sekmeler asla uyutulmaz.
+    setInterval(() => {
+      const now = Date.now();
+      const HIBERNATE_TIMEOUT = 30 * 60 * 1000;
+      for (const [id, entry] of webviews) {
+        if (id === state.activeId || (state.splitMode && id === state.splitId) || entry.hibernating || !entry.ready) continue;
+        try { if (typeof entry.wv.isCurrentlyAudible === 'function' && entry.wv.isCurrentlyAudible()) continue; } catch (_) {}
+        const acc = accountById(id);
+        if (acc && acc.lastActive && now - acc.lastActive > HIBERNATE_TIMEOUT) {
+          entry.hibernating = true;
+          try {
+            entry.savedUrl = entry.wv.getURL();
+            entry.wv.loadURL('about:blank');
+          } catch (_) {}
+          renderSidebar();
+        }
+      }
+    }, 120000);
 
     if (state.settings.lock?.enabled) lock();
   }

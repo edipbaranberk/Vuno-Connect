@@ -1,10 +1,10 @@
 // Her servis (<webview>) içine yüklenen preload.
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
-
-
+const { INSTAGRAM_VIDEO_MAIN_WORLD } = require('./instagram-video-helper');
 
 // Google / Microsoft / Proton oturum açma sayfaları kontrolü
 const isAuthHost = typeof location !== 'undefined' && /accounts\.google\.com|login\.live\.com|login\.microsoftonline\.com|account\.proton\.me/i.test(location.hostname || '');
+const isMetaVideoHost = typeof location !== 'undefined' && /(^|\.)(instagram\.com|facebook\.com|fb\.com|messenger\.com|x\.com|twitter\.com|tiktok\.com|youtube\.com|reddit\.com|threads\.(net|com)|linkedin\.com)$/i.test(location.hostname || '');
 
 // Tarayıcı parmak izi maskesi — ana dünyada, tüm sayfalarda (CDP kullanılmıyor!)
 const MASK_WORLD = `(() => {
@@ -32,7 +32,8 @@ if (!isAuthHost) {
   try {
     contextBridge.exposeInMainWorld('__vunoBridge', {
       notify: (data) => ipcRenderer.sendToHost('vuno:notification', data),
-      log: (msg) => ipcRenderer.sendToHost('vuno:log', String(msg))
+      log: (msg) => ipcRenderer.sendToHost('vuno:log', String(msg)),
+      downloadInstagramVideo: (payload) => ipcRenderer.invoke('instagram:download-video', payload)
     });
   } catch (_) {}
 }
@@ -322,6 +323,9 @@ const MAIN_WORLD = `(() => {
 function inject() {
   if (!isAuthHost) {
     webFrame.executeJavaScript(MAIN_WORLD).catch(() => {});
+    if (isMetaVideoHost) {
+      webFrame.executeJavaScript(INSTAGRAM_VIDEO_MAIN_WORLD).catch(() => {});
+    }
   }
 }
 

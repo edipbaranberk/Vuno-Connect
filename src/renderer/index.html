@@ -15,14 +15,29 @@
   <header class="titlebar" id="titlebar">
     <div class="brand">
       <img src="../../assets/icon.png" alt="" class="brand-logo" />
-      <span class="brand-name">Vuno <b>Messenger</b></span>
+      <span class="brand-name">Vuno <b>Connect</b></span>
+    </div>
+    <div class="titlebar-nav" id="titlebar-nav">
+      <button class="nav-btn" id="btn-nav-back" title="Geri (Alt+←)" aria-label="Geri">
+        <svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
+      <button class="nav-btn" id="btn-nav-forward" title="İleri (Alt+→)" aria-label="İleri">
+        <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
+      <button class="nav-btn" id="btn-nav-reload" title="Yenile (Ctrl+R)" aria-label="Yenile">
+        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg>
+      </button>
     </div>
     <div class="titlebar-center" id="titlebar-title"></div>
     <div class="titlebar-status">
-      <!-- Evrensel Arama butonu -->
-      <button class="pill pill-action" id="btn-search-trigger" title="Evrensel Arama (Ctrl+K)">
+      <!-- Evrensel Arama butonu (sadece simge, kısayol title'da) -->
+      <button class="pill pill-action pill-icon-only" id="btn-search-trigger" title="Evrensel Arama (Ctrl+K)">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-        <span>Ara <kbd>Ctrl K</kbd></span>
+      </button>
+      <!-- İkili Görünüm (Split View) butonu -->
+      <button class="pill pill-action" id="btn-split-view" title="Yan Yana İkili Görünüm (Ctrl+\)">
+        <svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></svg>
+        <span>İkili Ekran</span>
       </button>
       <!-- Çalışma Alanı Seçici -->
       <div class="workspace-pill" id="workspace-switcher">
@@ -30,10 +45,6 @@
         <button class="ws-btn" data-ws="personal">Kişisel</button>
         <button class="ws-btn" data-ws="work">İş</button>
       </div>
-      <span class="pill pill-dnd" id="dnd-pill" hidden>
-        <svg viewBox="0 0 24 24"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="m1 1 22 22"/></svg>
-        Rahatsız Etme
-      </span>
     </div>
   </header>
 
@@ -50,6 +61,10 @@
       <!-- Hızlı Şablonlar Butonu -->
       <button class="side-btn small" id="btn-open-templates" data-tip="Hazır Cevap Şablonları">
         <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+      </button>
+      <!-- Gizlilik Bulanıklaştırma (Privacy Blur) -->
+      <button class="side-btn small" id="btn-privacy-blur" data-tip="Gizlilik Bulanıklaştırma (Ctrl+Shift+P)">
+        <svg viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="m1 1 22 22"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/></svg>
       </button>
       <button class="side-btn small" id="btn-dnd" data-tip="Rahatsız Etme">
         <svg viewBox="0 0 24 24"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="m1 1 22 22"/></svg>
@@ -79,7 +94,45 @@
       </section>
 
       <!-- Servis webview'leri buraya eklenir -->
-      <div class="webviews" id="webviews"></div>
+      <div class="webviews" id="webviews">
+        <!-- İkili Görünüm Kontrol Çubuğu -->
+        <div class="split-topbar" id="split-topbar" hidden>
+          <div class="split-pane-tag"><span class="split-dot"></span> Sol: <b id="split-left-name">-</b></div>
+          <div class="split-actions">
+            <button class="btn-split-pill" id="btn-split-swap" title="Ekranları Değiştir (Sol ⇄ Sağ)">
+              <svg viewBox="0 0 24 24"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
+              <span>Yer Değiştir</span>
+            </button>
+            <span class="split-hint">
+              <svg viewBox="0 0 24 24"><path d="M5 9l4-4 4 4M9 5v14"/><path d="M19 15l-4 4-4-4M15 19V5"/></svg>
+              Soldaki simgeleri buraya sürükleyerek sağ servisi değiştirebilirsin
+            </span>
+            <button class="btn-split-pill btn-split-close" id="btn-split-exit" title="İkili Görünümden Çık (Ctrl+\)">
+              <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              <span>Tekli Ekrana Dön</span>
+            </button>
+          </div>
+          <div class="split-pane-tag"><span class="split-dot split-dot-right"></span> Sağ: <b id="split-right-name">-</b></div>
+        </div>
+      </div>
+
+      <!-- Sürükle & Bırak Bırakma Katmanı (Drag & Drop Overlay) -->
+      <div class="split-drop-overlay" id="split-drop-overlay" hidden>
+        <div class="split-drop-zone drop-zone-left" id="drop-zone-left">
+          <div class="drop-zone-card">
+            <svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+            <h3>Sol Ekrana Yerleştir</h3>
+            <p>Bu servisi sol ekranda açmak için buraya bırakın</p>
+          </div>
+        </div>
+        <div class="split-drop-zone drop-zone-right" id="drop-zone-right">
+          <div class="drop-zone-card">
+            <svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>
+            <h3>Sağ Ekrana Yerleştir</h3>
+            <p>Bu servisi sağ ekranda (ikili görünüm) açmak için buraya bırakın</p>
+          </div>
+        </div>
+      </div>
     </main>
   </div>
 
@@ -128,6 +181,7 @@
       <div class="service-cat-tabs" id="service-cat-tabs">
         <button class="cat-pill active" data-cat="all">Tümü</button>
         <button class="cat-pill" data-cat="messaging">💬 Mesajlaşma</button>
+        <button class="cat-pill" data-cat="social">🌐 Sosyal & Medya</button>
         <button class="cat-pill" data-cat="email">✉️ E-Posta</button>
       </div>
       <div class="service-grid" id="service-grid"></div>
@@ -135,9 +189,13 @@
         <div class="add-step-row">
           <div class="svc-icon lg" id="add-step-icon"></div>
           <div class="grow">
-            <label for="add-name" class="label">Hesap adı</label>
-            <input id="add-name" class="input" maxlength="32" placeholder="Örn. Kişisel, İş..." />
+            <label for="add-name" class="label">Hesap / Servis adı</label>
+            <input id="add-name" class="input" maxlength="32" placeholder="Örn. Kişisel, İş, ChatGPT..." />
           </div>
+        </div>
+        <div id="add-custom-url-row" hidden style="margin-top:12px;">
+          <label for="add-custom-url" class="label">Web Adresi (URL)</label>
+          <input id="add-custom-url" class="input" type="url" placeholder="https://chatgpt.com veya https://notion.so" />
         </div>
         <div class="modal-foot">
           <button class="btn ghost" id="add-back">Geri</button>
@@ -179,6 +237,43 @@
               <div><b>Vurgu Rengi</b><span>Uygulamanın ana tema ve düğme rengi</span></div>
               <div class="accent-palette" id="accent-palette"></div>
             </div>
+            <div class="setting">
+              <div><b>Çeviri hedef dili</b><span>Gelen mesajları sağ tıkla çevirdiğinde kullanılacak dil</span></div>
+              <select class="input small" id="set-translate-lang">
+                <option value="tr">Türkçe</option>
+                <option value="en">English</option>
+                <option value="pl">Polski</option>
+                <option value="de">Deutsch</option>
+                <option value="fr">Français</option>
+                <option value="es">Español</option>
+                <option value="it">Italiano</option>
+                <option value="nl">Nederlands</option>
+                <option value="pt">Português</option>
+                <option value="ru">Русский</option>
+                <option value="ar">العربية</option>
+                <option value="ja">日本語</option>
+                <option value="ko">한국어</option>
+              </select>
+            </div>
+            <div class="setting">
+              <div><b>Yazdığım mesajı çevirme dili</b><span>Sohbet kutusunda sağ tıkla "Yazdığımı Çevir" dediğinde hedef dil</span></div>
+              <select class="input small" id="set-translate-reply-lang">
+                <option value="ask">Her seferinde sor</option>
+                <option value="en">English</option>
+                <option value="pl">Polski</option>
+                <option value="de">Deutsch</option>
+                <option value="tr">Türkçe</option>
+                <option value="fr">Français</option>
+                <option value="es">Español</option>
+                <option value="it">Italiano</option>
+                <option value="nl">Nederlands</option>
+                <option value="pt">Português</option>
+                <option value="ru">Русский</option>
+                <option value="ar">العربية</option>
+                <option value="ja">日本語</option>
+                <option value="ko">한국어</option>
+              </select>
+            </div>
             <label class="setting">
               <div><b>Windows ile başlat</b><span>Bilgisayar açıldığında Vuno arka planda başlasın</span></div>
               <input type="checkbox" class="switch" data-setting="startWithWindows" />
@@ -191,6 +286,13 @@
               <div><b>Kapatınca tepsiye küçült</b><span>Pencereyi kapatınca uygulama arka planda çalışmaya devam etsin</span></div>
               <input type="checkbox" class="switch" data-setting="closeToTray" />
             </label>
+            <div class="setting">
+              <div><b>Yedekleme (Dışa / İçe Aktar)</b><span>Hesap listesi, şablonlar ve ayarları JSON dosyasına yedekle</span></div>
+              <div class="row-gap">
+                <button class="btn ghost" id="btn-export-backup" type="button">Dışa Aktar</button>
+                <button class="btn ghost" id="btn-import-backup" type="button">İçe Aktar</button>
+              </div>
+            </div>
           </div>
 
           <div class="panel" data-panel="notifications">
@@ -334,6 +436,305 @@
     </div>
   </div>
 
+  <!-- Patron / Gizlilik Modu (Hyper-Realistic Microsoft Excel Ekranı) -->
+  <div class="boss-screen" id="boss-screen" hidden>
+    <!-- Excel Üst Başlık Çubuğu -->
+    <div class="excel-titlebar">
+      <div class="excel-quick-tools">
+        <div class="excel-app-logo">X</div>
+        <div class="excel-autosave">
+          <div class="excel-switch"></div>
+          <span>Otomatik Kaydet: <b>Açık</b></span>
+        </div>
+        <button class="excel-icon-btn" title="Kaydet (Ctrl+S)">💾</button>
+        <button class="excel-icon-btn" title="Geri Al">↶</button>
+        <button class="excel-icon-btn" title="Yinele">↷</button>
+      </div>
+      <div class="excel-doc-title">
+        <span>Q4_Finansal_Konsolide_Bütçe_2026_Final.xlsx — Excel</span>
+        <input type="text" class="excel-search-box" value="Ara (Alt+Q)" readonly />
+      </div>
+      <div class="excel-user-profile">
+        <div class="excel-avatar">EB</div>
+        <span>Berk E. (Finans)</span>
+        <div class="excel-win-controls">
+          <button class="excel-win-btn">—</button>
+          <button class="excel-win-btn">❐</button>
+          <button class="excel-win-btn close" id="btn-boss-title-close" title="Kapat">✕</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Excel Ribbon Menü Sekmeleri -->
+    <div class="excel-ribbon-tabs">
+      <div class="excel-tab file">Dosya</div>
+      <div class="excel-tab active">Giriş</div>
+      <div class="excel-tab">Ekle</div>
+      <div class="excel-tab">Çiz</div>
+      <div class="excel-tab">Sayfa Düzeni</div>
+      <div class="excel-tab">Formüller</div>
+      <div class="excel-tab">Veri</div>
+      <div class="excel-tab">Gözden Geçir</div>
+      <div class="excel-tab">Görünüm</div>
+      <div class="excel-tab">Geliştirici</div>
+      <div class="excel-tab">Yardım</div>
+    </div>
+
+    <!-- Excel Ribbon Araç Çubuğu -->
+    <div class="excel-ribbon-toolbar">
+      <div class="excel-tool-group">
+        <div class="excel-tool-row">
+          <button class="excel-btn-tool">📋 Yapıştır</button>
+          <button class="excel-btn-tool">✂</button>
+          <button class="excel-btn-tool">📄</button>
+          <button class="excel-btn-tool">🖌</button>
+        </div>
+        <div class="excel-group-label">Pano</div>
+      </div>
+      <div class="excel-tool-group">
+        <div class="excel-tool-row">
+          <select class="excel-select-sm"><option>Calibri</option><option>Aptos</option><option>Arial</option></select>
+          <select class="excel-select-sm"><option>11</option><option>12</option></select>
+          <button class="excel-btn-tool" style="font-weight:bold;">K</button>
+          <button class="excel-btn-tool" style="font-style:italic;">T</button>
+          <button class="excel-btn-tool" style="text-decoration:underline;">A</button>
+          <button class="excel-btn-tool">田</button>
+          <button class="excel-btn-tool">🪣</button>
+        </div>
+        <div class="excel-group-label">Yazı Tipi</div>
+      </div>
+      <div class="excel-tool-group">
+        <div class="excel-tool-row">
+          <button class="excel-btn-tool">≡</button>
+          <button class="excel-btn-tool">≣</button>
+          <button class="excel-btn-tool">🔀 Birleştir ve Ortala</button>
+        </div>
+        <div class="excel-group-label">Hizalama</div>
+      </div>
+      <div class="excel-tool-group">
+        <div class="excel-tool-row">
+          <select class="excel-select-sm"><option>Finansal (₺)</option><option>Genel</option><option>Sayı</option></select>
+          <button class="excel-btn-tool">₺</button>
+          <button class="excel-btn-tool">%</button>
+          <button class="excel-btn-tool">,00</button>
+        </div>
+        <div class="excel-group-label">Sayı</div>
+      </div>
+      <div class="excel-tool-group">
+        <div class="excel-tool-row">
+          <button class="excel-btn-tool">📊 Koşullu Biçimlendirme</button>
+          <button class="excel-btn-tool">📐 Tablo Biçimlendir</button>
+        </div>
+        <div class="excel-group-label">Stiller</div>
+      </div>
+      <div class="excel-tool-group" style="border-right:none;">
+        <div class="excel-tool-row">
+          <button class="excel-btn-tool">Σ Otomatik Toplam</button>
+          <button class="excel-btn-tool">⚡ Sırala ve Filtrele</button>
+        </div>
+        <div class="excel-group-label">Düzenleme</div>
+      </div>
+    </div>
+
+    <!-- Excel Formül Çubuğu -->
+    <div class="excel-formulabar">
+      <div class="excel-name-box" id="excel-name-box">E14</div>
+      <div class="excel-fx-icons">
+        <span>✕</span>
+        <span>✓</span>
+        <span>fx</span>
+      </div>
+      <input type="text" class="excel-formula-input" id="excel-formula-input" value="=TOPLA(E4:E13) * 1.18" readonly />
+    </div>
+
+    <!-- Excel Hücre Tablosu -->
+    <div class="excel-grid-container">
+      <table class="excel-table" id="excel-grid-table">
+        <thead>
+          <tr>
+            <th class="excel-corner"></th>
+            <th class="excel-col-head" style="width:90px;">A</th>
+            <th class="excel-col-head" style="width:240px;">B</th>
+            <th class="excel-col-head" style="width:140px;">C</th>
+            <th class="excel-col-head" style="width:140px;">D</th>
+            <th class="excel-col-head" style="width:140px;">E</th>
+            <th class="excel-col-head" style="width:140px;">F</th>
+            <th class="excel-col-head" style="width:150px;">G</th>
+            <th class="excel-col-head" style="width:90px;">H</th>
+            <th class="excel-col-head" style="width:110px;">I</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="excel-thead-row">
+            <td class="excel-row-head">3</td>
+            <td data-cell="A3" data-val="KOD"><b>KOD</b></td>
+            <td data-cell="B3" data-val="DEPARTMAN / KALEM"><b>DEPARTMAN / BÜTÇE KALEMİ</b></td>
+            <td data-cell="C3" data-val="2026 Q1 GERÇEKLEŞEN" class="excel-num"><b>2026 Q1 GERÇEK</b></td>
+            <td data-cell="D3" data-val="2026 Q2 TAHMİNİ" class="excel-num"><b>2026 Q2 TAHMİN</b></td>
+            <td data-cell="E3" data-val="2026 Q3 BÜTÇE" class="excel-num"><b>2026 Q3 BÜTÇE</b></td>
+            <td data-cell="F3" data-val="2026 Q4 HEDEF" class="excel-num"><b>2026 Q4 HEDEF</b></td>
+            <td data-cell="G3" data-val="YILLIK TOPLAM" class="excel-num"><b>KONSOLİDE TOPLAM</b></td>
+            <td data-cell="H3" data-val="SAPMA %" class="excel-num"><b>SAPMA %</b></td>
+            <td data-cell="I3" data-val="ONAY DURUMU"><b>DURUM</b></td>
+          </tr>
+          <tr>
+            <td class="excel-row-head">4</td>
+            <td data-cell="A4" data-val="ARGE-101">ARGE-101</td>
+            <td data-cell="B4" data-val="Ar-Ge & Yapay Zeka Altyapısı">Ar-Ge & Yapay Zeka Altyapısı</td>
+            <td data-cell="C4" data-val="3420500" class="excel-num">₺ 3.420.500,00</td>
+            <td data-cell="D4" data-val="3650000" class="excel-num">₺ 3.650.000,00</td>
+            <td data-cell="E4" data-val="3900000" class="excel-num">₺ 3.900.000,00</td>
+            <td data-cell="F4" data-val="4150000" class="excel-num">₺ 4.150.000,00</td>
+            <td data-cell="G4" data-val="=TOPLA(C4:F4)" class="excel-num">₺ 15.120.500,00</td>
+            <td data-cell="H4" data-val="+2.4%" class="excel-num">+2.4%</td>
+            <td data-cell="I4" data-val="Onaylandı"><span class="excel-badge-ok">Onaylandı</span></td>
+          </tr>
+          <tr>
+            <td class="excel-row-head">5</td>
+            <td data-cell="A5" data-val="CLOUD-204">CLOUD-204</td>
+            <td data-cell="B5" data-val="AWS & Cloud Sunucu Kümesi">AWS & Cloud Sunucu Kümesi</td>
+            <td data-cell="C5" data-val="1850200" class="excel-num">₺ 1.850.200,00</td>
+            <td data-cell="D5" data-val="1920000" class="excel-num">₺ 1.920.000,00</td>
+            <td data-cell="E5" data-val="2050000" class="excel-num">₺ 2.050.000,00</td>
+            <td data-cell="F5" data-val="2100000" class="excel-num">₺ 2.100.000,00</td>
+            <td data-cell="G5" data-val="=TOPLA(C5:F5)" class="excel-num">₺ 7.920.200,00</td>
+            <td data-cell="H5" data-val="-1.1%" class="excel-num">-1.1%</td>
+            <td data-cell="I5" data-val="Onaylandı"><span class="excel-badge-ok">Onaylandı</span></td>
+          </tr>
+          <tr>
+            <td class="excel-row-head">6</td>
+            <td data-cell="A6" data-val="SEC-301">SEC-301</td>
+            <td data-cell="B6" data-val="SOC2 & ISO27001 Güvenlik Denetimi">SOC2 & ISO27001 Güvenlik Denetimi</td>
+            <td data-cell="C6" data-val="640000" class="excel-num">₺ 640.000,00</td>
+            <td data-cell="D6" data-val="710000" class="excel-num">₺ 710.000,00</td>
+            <td data-cell="E6" data-val="780000" class="excel-num">₺ 780.000,00</td>
+            <td data-cell="F6" data-val="850000" class="excel-num">₺ 850.000,00</td>
+            <td data-cell="G6" data-val="=TOPLA(C6:F6)" class="excel-num">₺ 2.980.000,00</td>
+            <td data-cell="H6" data-val="0.0%" class="excel-num">0.0%</td>
+            <td data-cell="I6" data-val="Denetimde"><span class="excel-badge-audit">Denetimde</span></td>
+          </tr>
+          <tr>
+            <td class="excel-row-head">7</td>
+            <td data-cell="A7" data-val="SALE-402">SALE-402</td>
+            <td data-cell="B7" data-val="Kurumsal Satış & İş Geliştirme">Kurumsal Satış & İş Geliştirme</td>
+            <td data-cell="C7" data-val="2150000" class="excel-num">₺ 2.150.000,00</td>
+            <td data-cell="D7" data-val="2400000" class="excel-num">₺ 2.400.000,00</td>
+            <td data-cell="E7" data-val="2650000" class="excel-num">₺ 2.650.000,00</td>
+            <td data-cell="F7" data-val="2800000" class="excel-num">₺ 2.800.000,00</td>
+            <td data-cell="G7" data-val="=TOPLA(C7:F7)" class="excel-num">₺ 10.000.000,00</td>
+            <td data-cell="H7" data-val="+4.8%" class="excel-num">+4.8%</td>
+            <td data-cell="I7" data-val="Hedef Üstü"><span class="excel-badge-ok">Hedef Üstü</span></td>
+          </tr>
+          <tr>
+            <td class="excel-row-head">8</td>
+            <td data-cell="A8" data-val="MKT-505">MKT-505</td>
+            <td data-cell="B8" data-val="Performans Pazarlama & Büyüme">Performans Pazarlama & Büyüme</td>
+            <td data-cell="C8" data-val="1200000" class="excel-num">₺ 1.200.000,00</td>
+            <td data-cell="D8" data-val="1350000" class="excel-num">₺ 1.350.000,00</td>
+            <td data-cell="E8" data-val="1450000" class="excel-num">₺ 1.450.000,00</td>
+            <td data-cell="F8" data-val="1500000" class="excel-num">₺ 1.500.000,00</td>
+            <td data-cell="G8" data-val="=TOPLA(C8:F8)" class="excel-num">₺ 5.500.000,00</td>
+            <td data-cell="H8" data-val="-0.5%" class="excel-num">-0.5%</td>
+            <td data-cell="I8" data-val="Onaylandı"><span class="excel-badge-ok">Onaylandı</span></td>
+          </tr>
+          <tr>
+            <td class="excel-row-head">9</td>
+            <td data-cell="A9" data-val="HR-601">HR-601</td>
+            <td data-cell="B9" data-val="İnsan Kaynakları & Yetenek Yönetimi">İnsan Kaynakları & Yetenek Yönetimi</td>
+            <td data-cell="C9" data-val="4800000" class="excel-num">₺ 4.800.000,00</td>
+            <td data-cell="D9" data-val="5100000" class="excel-num">₺ 5.100.000,00</td>
+            <td data-cell="E9" data-val="5300000" class="excel-num">₺ 5.300.000,00</td>
+            <td data-cell="F9" data-val="5600000" class="excel-num">₺ 5.600.000,00</td>
+            <td data-cell="G9" data-val="=TOPLA(C9:F9)" class="excel-num">₺ 20.800.000,00</td>
+            <td data-cell="H9" data-val="+1.2%" class="excel-num">+1.2%</td>
+            <td data-cell="I9" data-val="Bütçe İçi"><span class="excel-badge-ok">Bütçe İçi</span></td>
+          </tr>
+          <tr>
+            <td class="excel-row-head">10</td>
+            <td data-cell="A10" data-val="LEGAL-702">LEGAL-702</td>
+            <td data-cell="B10" data-val="Hukuk & Fikri Mülkiyet Müşavirliği">Hukuk & Fikri Mülkiyet Müşavirliği</td>
+            <td data-cell="C10" data-val="420000" class="excel-num">₺ 420.000,00</td>
+            <td data-cell="D10" data-val="450000" class="excel-num">₺ 450.000,00</td>
+            <td data-cell="E10" data-val="480000" class="excel-num">₺ 480.000,00</td>
+            <td data-cell="F10" data-val="510000" class="excel-num">₺ 510.000,00</td>
+            <td data-cell="G10" data-val="=TOPLA(C10:F10)" class="excel-num">₺ 1.860.000,00</td>
+            <td data-cell="H10" data-val="0.0%" class="excel-num">0.0%</td>
+            <td data-cell="I10" data-val="Onaylandı"><span class="excel-badge-ok">Onaylandı</span></td>
+          </tr>
+          <tr>
+            <td class="excel-row-head">11</td>
+            <td data-cell="A11" data-val="FIN-808">FIN-808</td>
+            <td data-cell="B11" data-val="Finans & Kurumsal ERP Entegrasyonu">Finans & Kurumsal ERP Entegrasyonu</td>
+            <td data-cell="C11" data-val="580000" class="excel-num">₺ 580.000,00</td>
+            <td data-cell="D11" data-val="610000" class="excel-num">₺ 610.000,00</td>
+            <td data-cell="E11" data-val="640000" class="excel-num">₺ 640.000,00</td>
+            <td data-cell="F11" data-val="680000" class="excel-num">₺ 680.000,00</td>
+            <td data-cell="G11" data-val="=TOPLA(C11:F11)" class="excel-num">₺ 2.510.000,00</td>
+            <td data-cell="H11" data-val="-0.8%" class="excel-num">-0.8%</td>
+            <td data-cell="I11" data-val="Onaylandı"><span class="excel-badge-ok">Onaylandı</span></td>
+          </tr>
+          <tr>
+            <td class="excel-row-head">12</td>
+            <td data-cell="A12" data-val="OPS-901">OPS-901</td>
+            <td data-cell="B12" data-val="Operasyonel Ofis & Lojistik Giderleri">Operasyonel Ofis & Lojistik Giderleri</td>
+            <td data-cell="C12" data-val="950000" class="excel-num">₺ 950.000,00</td>
+            <td data-cell="D12" data-val="980000" class="excel-num">₺ 980.000,00</td>
+            <td data-cell="E12" data-val="1020000" class="excel-num">₺ 1.020.000,00</td>
+            <td data-cell="F12" data-val="1050000" class="excel-num">₺ 1.050.000,00</td>
+            <td data-cell="G12" data-val="=TOPLA(C12:F12)" class="excel-num">₺ 4.000.000,00</td>
+            <td data-cell="H12" data-val="+0.4%" class="excel-num">+0.4%</td>
+            <td data-cell="I12" data-val="Onaylandı"><span class="excel-badge-ok">Onaylandı</span></td>
+          </tr>
+          <tr>
+            <td class="excel-row-head">13</td>
+            <td data-cell="A13" data-val="CS-1002">CS-1002</td>
+            <td data-cell="B13" data-val="Müşteri Başarısı (CS) & Destek">Müşteri Başarısı (CS) & Destek</td>
+            <td data-cell="C13" data-val="1120000" class="excel-num">₺ 1.120.000,00</td>
+            <td data-cell="D13" data-val="1180000" class="excel-num">₺ 1.180.000,00</td>
+            <td data-cell="E13" data-val="1250000" class="excel-num">₺ 1.250.000,00</td>
+            <td data-cell="F13" data-val="1320000" class="excel-num">₺ 1.320.000,00</td>
+            <td data-cell="G13" data-val="=TOPLA(C13:F13)" class="excel-num">₺ 4.870.000,00</td>
+            <td data-cell="H13" data-val="+1.5%" class="excel-num">+1.5%</td>
+            <td data-cell="I13" data-val="Onaylandı"><span class="excel-badge-ok">Onaylandı</span></td>
+          </tr>
+          <tr class="excel-total-row">
+            <td class="excel-row-head">14</td>
+            <td data-cell="A14" data-val="TOPLAM"><b>TOPLAM</b></td>
+            <td data-cell="B14" data-val="KONSOLİDE ŞİRKET BÜTÇESİ"><b>KONSOLİDE ŞİRKET BÜTÇESİ</b></td>
+            <td data-cell="C14" data-val="=TOPLA(C4:C13)" class="excel-num"><b>₺ 16.330.700,00</b></td>
+            <td data-cell="D14" data-val="=TOPLA(D4:D13)" class="excel-num"><b>₺ 17.600.000,00</b></td>
+            <td data-cell="E14" data-val="=TOPLA(E4:E13) * 1.18" class="excel-num excel-cell-active"><b>₺ 18.870.000,00</b></td>
+            <td data-cell="F14" data-val="=TOPLA(F4:F13)" class="excel-num"><b>₺ 19.970.000,00</b></td>
+            <td data-cell="G14" data-val="=TOPLA(G4:G13)" class="excel-num"><b>₺ 72.770.700,00</b></td>
+            <td data-cell="H14" data-val="+1.8%" class="excel-num"><b>+1.8%</b></td>
+            <td data-cell="I14" data-val="KONSOLİDE"><b>KONSOLİDE</b></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Excel Alt Sayfa Çubuğu ve Durum -->
+    <div class="excel-sheet-bar">
+      <div class="excel-sheets-list">
+        <span style="cursor:pointer; padding:0 4px;">◀</span>
+        <span style="cursor:pointer; padding:0 4px;">▶</span>
+        <div class="excel-sheet-tab active">Özet_Konsolide</div>
+        <div class="excel-sheet-tab">Q1_Q2_Gerçekleşen</div>
+        <div class="excel-sheet-tab">Departman_Giderleri</div>
+        <div class="excel-sheet-tab">Nakit_Akış_Projeksiyonu</div>
+        <div class="excel-sheet-tab">+</div>
+      </div>
+      <div class="excel-status-info">
+        <span>HAZIR</span>
+        <span>Ortalama: <b>₺ 1.887.000,00</b></span>
+        <span>Sayı: <b>10</b></span>
+        <span>Toplam: <b>₺ 72.770.700,00</b></span>
+        <span>%100</span>
+        <button class="excel-exit-btn" id="btn-boss-exit" title="Gizlilik Modunu Kapat (F12 veya ESC)">✕ Görünümden Çık</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Hesap sağ tık menüsü -->
   <div class="context-menu" id="context-menu" hidden></div>
 
@@ -347,6 +748,39 @@
       <input type="password" inputmode="numeric" maxlength="12" id="lock-input" class="lock-input" autocomplete="off" />
       <div class="keypad" id="keypad"></div>
       <p class="lock-error" id="lock-error"></p>
+    </div>
+  </div>
+
+  <!-- Sağ tık anlık çeviri baloncuğu -->
+  <div class="translate-bubble" id="translate-bubble" hidden>
+    <div class="tb-head">
+      <div class="tb-title">
+        <span class="tb-lang-badge" id="tb-lang-badge">AUTO → TR</span>
+        <select class="tb-lang-select" id="tb-target-lang" title="Hedef Dil">
+          <option value="tr">Türkçe</option>
+          <option value="en">English</option>
+          <option value="pl">Polski</option>
+          <option value="de">Deutsch</option>
+          <option value="fr">Français</option>
+          <option value="es">Español</option>
+          <option value="it">Italiano</option>
+          <option value="nl">Nederlands</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="ar">العربية</option>
+          <option value="ja">日本語</option>
+          <option value="ko">한국어</option>
+        </select>
+      </div>
+      <button class="tb-close" id="tb-close" type="button" aria-label="Kapat">✕</button>
+    </div>
+    <div class="tb-body" id="tb-body">Çevriliyor...</div>
+    <div class="tb-foot">
+      <span class="tb-provider" id="tb-provider">Bing Çeviri</span>
+      <div class="tb-actions">
+        <button class="tb-btn" id="tb-copy" type="button">Kopyala</button>
+        <button class="tb-btn tb-btn-web" id="tb-open-google" type="button" hidden>Google'da Aç ↗</button>
+      </div>
     </div>
   </div>
 
